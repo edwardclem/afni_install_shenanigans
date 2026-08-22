@@ -114,7 +114,13 @@ afni_rscript() {
 }
 
 afni_gui() {
-    _afni_docker_run_gui afni "$@"
+    # afni normally forks itself into the background and lets the launching
+    # process exit immediately ("AFNI is detached from terminal") - fine at a
+    # regular terminal, but fatal here: `docker run --rm` tears the whole
+    # container down the instant its foreground process exits, killing the
+    # GUI windows along with it. -no_detach keeps afni itself in the
+    # foreground so the container stays up for as long as the GUI does.
+    _afni_docker_run_gui afni -no_detach "$@"
 }
 
 afni_suma() {

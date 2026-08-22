@@ -61,6 +61,14 @@ on every run, which Docker Desktop transparently emulates via Rosetta. Fine for 
 and single-subject pipelines; expect some slowdown on compute-heavy batch/group jobs compared to
 a native build.
 
+## Why afni_gui passes -no_detach
+
+`afni` normally forks itself into the background and lets its launching process exit immediately
+("AFNI is detached from terminal") — harmless at a regular terminal, but fatal under
+`docker run --rm`, which tears the whole container down the instant its foreground process exits.
+Without `-no_detach` the GUI windows appear and then vanish together a couple seconds later, with
+no error. `afni_suma` doesn't need this — `suma` doesn't fork the same way.
+
 ## Security note on X11 forwarding
 
 Getting the `afni`/`suma` GUI working through Docker requires XQuartz to accept TCP connections
