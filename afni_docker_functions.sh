@@ -23,13 +23,12 @@
 # same inside the container as outside it. If you're outside $HOME (nothing there
 # is mounted), it falls back to /opt/home and prints a warning.
 #
-# Security note: getting Docker's containers talking to XQuartz over X11
-# requires enabling XQuartz's TCP listener, which binds to *all* network
-# interfaces on the machine, not just Docker's internal networking - so this
-# deliberately scopes `xhost` trust to just the resolved Docker gateway
-# address rather than using a blanket `xhost +`, which would otherwise let any
-# device on your LAN connect to your X11 display unauthenticated. See
-# _afni_ensure_x11 below. Don't replace that with plain `xhost +`.
+# Security note: XQuartz's TCP listener (required for Docker to reach it)
+# binds to all network interfaces, not just Docker's internal networking. We
+# scope `xhost` trust to `localhost` rather than using a blanket `xhost +` -
+# Docker Desktop proxies the container's connection through loopback, so this
+# matches the real traffic path while still rejecting other devices on your
+# LAN. See _afni_ensure_x11 below.
 
 _AFNI_IMAGE="afni/afni_make_build"
 _AFNI_PLATFORM="linux/amd64"   # image is amd64-only; harmless no-op on an amd64 host
@@ -78,11 +77,9 @@ _afni_ensure_x11() {
         needs_restart=1
     fi
 
-    # Belt-and-suspenders: the preference above only takes effect on the next
-    # X server start. If XQuartz was already running (e.g. as a login item)
-    # before that preference was ever set, the live process won't actually be
-    # listening on TCP even though the preference now says it should - check
-    # the running process itself, not just the stored preference.
+    # The preference only takes effect on the next X server start, so also
+    # check the live process directly (covers XQuartz already running, e.g.
+    # as a login item, from before the preference was set).
     if pgrep -f X11.bin >/dev/null 2>&1 && ! pgrep -fl X11.bin | grep -q -- '-listen tcp'; then
         needs_restart=1
     fi
@@ -109,26 +106,9 @@ _afni_ensure_x11() {
         sleep 1
     done
 
-    # SECURITY: XQuartz's TCP listener binds to *all* network interfaces, not
-    # just Docker's internal networking (confirmed via `lsof -iTCP:6000`) - so
-    # `xhost +` (trust everyone) would let ANY device on your LAN connect to
-    # your X11 display with no authentication: screen capture, keystroke
-    # logging, synthetic input, all of it. Instead, resolve the actual Docker
-    # Desktop gateway address and trust only that one host. Fails safe: if
-    # resolution fails for any reason, access control is left locked down
-    # rather than falling back to trusting everyone.
-    local docker_gw
-    docker_gw=$(docker run --rm --platform "$_AFNI_PLATFORM" "$_AFNI_IMAGE" \
-        python3 -c "import socket; print(socket.gethostbyname('host.docker.internal'))" \
-        2>/dev/null | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$')
-
+    # See security note above.
     DISPLAY=:0 /opt/X11/bin/xhost - >/dev/null 2>&1
-    if [ -n "$docker_gw" ]; then
-        DISPLAY=:0 /opt/X11/bin/xhost "+$docker_gw" >/dev/null 2>&1
-    else
-        echo "afni_docker: couldn't resolve the Docker gateway address (is Docker running?)." >&2
-        echo "afni_docker: leaving X11 access control locked down; the GUI container may fail to connect." >&2
-    fi
+    DISPLAY=:0 /opt/X11/bin/xhost +localhost >/dev/null 2>&1
 }
 
 _afni_docker_run_gui() {

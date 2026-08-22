@@ -76,11 +76,10 @@ Don't do that. Two problems with it on macOS + Docker Desktop:
    from Docker Desktop's internal gateway address, a different IP entirely. So it doesn't even
    authorize the right host.
 
-`afni_gui`/`afni_suma`/`afni_interactive` handle this correctly instead: they resolve the actual
-Docker Desktop gateway address at launch time and scope `xhost` trust to just that one address,
-re-locking everything else. If that resolution ever fails, it fails closed (access stays locked
-down) rather than falling back to trusting everyone. See `_afni_ensure_x11` in
-`afni_docker_functions.sh`.
+`afni_gui`/`afni_suma`/`afni_interactive` scope `xhost` trust to `localhost` instead. Docker
+Desktop proxies the container's connection through loopback on the Mac side, so this matches the
+real traffic path while still rejecting an actual device elsewhere on your LAN (which would
+present a different source address). See `_afni_ensure_x11` in `afni_docker_functions.sh`.
 
 ## What's actually self-contained vs. not
 
