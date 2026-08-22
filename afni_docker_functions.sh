@@ -70,17 +70,42 @@ _afni_docker_run() {
 # anything (and only restarts XQuartz) the first time it's needed on a given
 # machine; xhost is cheap and re-asserted every call since it doesn't persist.
 _afni_ensure_x11() {
+    local needs_restart=0
+
     if [ "$(defaults read org.xquartz.X11 nolisten_tcp 2>/dev/null)" != "0" ]; then
         echo "afni_docker: enabling XQuartz TCP listening (one-time XQuartz preference)..." >&2
         defaults write org.xquartz.X11 nolisten_tcp -bool false
-        echo "afni_docker: restarting XQuartz so the change takes effect..." >&2
+        needs_restart=1
+    fi
+
+    # Belt-and-suspenders: the preference above only takes effect on the next
+    # X server start. If XQuartz was already running (e.g. as a login item)
+    # before that preference was ever set, the live process won't actually be
+    # listening on TCP even though the preference now says it should - check
+    # the running process itself, not just the stored preference.
+    if pgrep -f X11.bin >/dev/null 2>&1 && ! pgrep -fl X11.bin | grep -q -- '-listen tcp'; then
+        needs_restart=1
+    fi
+
+    if [ "$needs_restart" = "1" ]; then
+        echo "afni_docker: (re)starting XQuartz so TCP listening is active..." >&2
         osascript -e 'quit app "XQuartz"' >/dev/null 2>&1
         sleep 1
     fi
 
     open -a XQuartz
-    for _ in 1 2 3 4 5; do
-        [ -e /tmp/.X11-unix/X0 ] && break
+
+    # Wait for XQuartz to actually accept TCP connections, not just for its
+    # local socket file to exist - the container needs the TCP path
+    # (host.docker.internal:0), and the two don't necessarily come up at the
+    # same instant during XQuartz startup.
+    local waited=0
+    until nc -z localhost 6000 >/dev/null 2>&1; do
+        waited=$((waited + 1))
+        if [ "$waited" -ge 15 ]; then
+            echo "afni_docker: XQuartz hasn't started listening on TCP after 15s; the GUI container will likely fail to connect." >&2
+            break
+        fi
         sleep 1
     done
 
