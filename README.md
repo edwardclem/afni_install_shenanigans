@@ -41,10 +41,11 @@ Open a new shell (or `source` it directly) and the functions below are available
 | `afni_suma [args...]` | Launches the `suma` surface viewer |
 | `afni_interactive [command...]` | Drops into an interactive shell (or runs `command` instead) |
 
-All five auto-mount your `$HOME` into the container and set the container's working directory to
-match wherever you currently are under `$HOME`, so relative paths behave the same as running
-natively. If you're outside `$HOME` when you call one, it warns and falls back to the container's
-home directory, since only `$HOME` is mounted.
+All five auto-mount your current directory (wherever you run them from) into the container, and
+set that as the container's working directory - so relative paths behave the same as running
+natively. Only the directory you're actually in is visible inside the container; mounting all of
+`$HOME` used to be the default but could trip AFNI's startup directory scanning on unrelated stuff
+elsewhere under `$HOME` (broken symlinks, huge directories, cloud-sync placeholder files, etc).
 
 ```
 cd ~/data/subject01

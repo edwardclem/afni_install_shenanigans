@@ -18,10 +18,12 @@
 #   afni_interactive [command...]       - drop into an interactive shell (X11 enabled);
 #                                          pass a command to run instead of the default shell
 #
-# All four auto-mount $HOME to /opt/home and set the container's working directory
-# to match wherever you currently are under $HOME, so relative paths behave the
-# same inside the container as outside it. If you're outside $HOME (nothing there
-# is mounted), it falls back to /opt/home and prints a warning.
+# All five auto-mount your current directory (wherever you run them from) to
+# /opt/workdir inside the container, rather than all of $HOME - mounting the
+# whole home directory can trip AFNI's startup directory scanning on unrelated
+# stuff elsewhere under $HOME (broken symlinks, huge directories, cloud-sync
+# placeholder files, etc). Only the directory you're actually in is visible
+# inside the container.
 #
 # Security note: XQuartz's TCP listener (required for Docker to reach it)
 # binds to all network interfaces, not just Docker's internal networking. We
@@ -33,33 +35,12 @@
 _AFNI_IMAGE="afni/afni_make_build"
 _AFNI_PLATFORM="linux/amd64"   # image is amd64-only; harmless no-op on an amd64 host
 
-_afni_container_workdir() {
-    local real_home real_pwd
-    real_home=$(cd "$HOME" && pwd -P)
-    real_pwd=$(pwd -P)
-    case "$real_pwd" in
-        "$real_home")
-            echo "/opt/home"
-            ;;
-        "$real_home"/*)
-            echo "/opt/home${real_pwd#"$real_home"}"
-            ;;
-        *)
-            echo "afni_docker: current directory is outside \$HOME ($HOME) so it isn't" >&2
-            echo "afni_docker: mounted into the container. Falling back to /opt/home." >&2
-            echo "/opt/home"
-            ;;
-    esac
-}
-
 _afni_docker_run() {
-    local workdir
-    workdir=$(_afni_container_workdir)
     docker run --rm -ti \
         --platform "$_AFNI_PLATFORM" \
         --user="$(id -u)" \
-        -v "${HOME}:/opt/home" \
-        -w "$workdir" \
+        -v "$(pwd -P):/opt/workdir" \
+        -w /opt/workdir \
         "$_AFNI_IMAGE" \
         "$@"
 }
@@ -113,15 +94,13 @@ _afni_ensure_x11() {
 
 _afni_docker_run_gui() {
     _afni_ensure_x11
-    local workdir
-    workdir=$(_afni_container_workdir)
     docker run --rm -ti \
         --platform "$_AFNI_PLATFORM" \
         --user="$(id -u)" \
         -v /tmp/.X11-unix:/tmp/.X11-unix \
         -e DISPLAY=host.docker.internal:0 \
-        -v "${HOME}:/opt/home" \
-        -w "$workdir" \
+        -v "$(pwd -P):/opt/workdir" \
+        -w /opt/workdir \
         "$_AFNI_IMAGE" \
         "$@"
 }
